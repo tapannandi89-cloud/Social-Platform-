@@ -57,5 +57,24 @@ let n=Number(btn.textContent.replace(/\D/g,''));
 btn.textContent='👍 Like '+(n+1);
 }
 </script>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBNFaQg6EUL3MLroIrdcDiJ33NnXQ2t8rw",
+    authDomain: "social-platform-72f0e.firebaseapp.com",
+    projectId: "social-platform-72f0e",
+    storageBucket: "social-platform-72f0e.firebasestorage.app",
+    messagingSenderId: "1055057160515",
+    appId: "1:1055057160515:web:7de010b2259f3e2a6de7f6",
+    measurementId: "G-XFHCXF53LZ"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  window.firebaseAuth = auth;
+</script>
+
 </body>
 </html>
