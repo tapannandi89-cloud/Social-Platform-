@@ -13,10 +13,11 @@
     textarea{height:90px}
     button{background:#1877f2;color:white;border:0;border-radius:7px;padding:10px 14px;margin-top:10px;cursor:pointer}
     .secondary{background:#65676b}
-    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
     .post h3{color:#1877f2;margin:0 0 6px}
+    .post img{width:100%;max-height:420px;object-fit:cover;border-radius:10px;margin-top:8px}
     .muted{color:#65676b;font-size:14px;margin:6px 0 0}
-    #msg,#profile-msg{margin-top:8px;font-size:14px;color:#1877f2}
+    #msg,#profile-msg,#post-msg{margin-top:8px;font-size:14px;color:#1877f2}
     .hidden{display:none}
   </style>
 </head>
@@ -51,43 +52,16 @@
       <div class="card">
         <h3>আপনার মনের কথা লিখুন</h3>
         <textarea id="message" placeholder="আপনি কী ভাবছেন?"></textarea>
-        <button onclick="publish()">Publish Post</button>
+        <input id="photo-url" type="url" placeholder="ছবির লিংক (ঐচ্ছিক, যেমন https://...jpg)" />
+        <input id="photo-file" type="file" accept="image/*" />
+        <p class="muted">টিপস: ফোন থেকে ছোট ছবি দিলে নিজেই যুক্ত হবে; বড় ছবির জন্য লিংক দিন।</p>
+        <button id="publish-btn" type="button">Publish Post</button>
+        <p id="post-msg"></p>
       </div>
 
-      <div id="feed">
-        <div class="post">
-          <h3>🌐 Social Platform</h3>
-          <p>আমাদের নতুন প্ল্যাটফর্মে আপনাকে স্বাগতম! ❤️</p>
-          <button onclick="like(this)">👍 Like 0</button>
-        </div>
-      </div>
+      <div id="feed"></div>
     </div>
   </main>
-
-  <script>
-    window.currentAuthorName = "Social Platform";
-    function publish(){
-      let input=document.getElementById('message');
-      let value=input.value.trim();
-      if(!value)return alert('কিছু লিখুন');
-      let post=document.createElement('div');
-      post.className='post';
-      let title=document.createElement('h3');
-      title.textContent='👤 ' + window.currentAuthorName;
-      let text=document.createElement('p');
-      text.textContent=value;
-      let btn=document.createElement('button');
-      btn.textContent='👍 Like 0';
-      btn.onclick=function(){like(this)};
-      post.append(title,text,btn);
-      document.getElementById('feed').prepend(post);
-      input.value='';
-    }
-    function like(btn){
-      let n=Number(btn.textContent.replace(/\D/g,''));
-      btn.textContent='👍 Like '+(n+1);
-    }
-  </script>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -98,6 +72,15 @@
       signOut,
       onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      query,
+      orderBy,
+      onSnapshot,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBNFaQg6EUL3MLroIrdcDiJ33NnXQ2t8rw",
@@ -111,7 +94,7 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    window.firebaseAuth = auth;
+    const db = getFirestore(app);
 
     const emailEl = document.getElementById("email");
     const passEl = document.getElementById("password");
@@ -124,6 +107,14 @@
     const profileNameInput = document.getElementById("profile-name-input");
     const profileBioInput = document.getElementById("profile-bio-input");
     const profileMsg = document.getElementById("profile-msg");
+    const messageEl = document.getElementById("message");
+    const photoUrlEl = document.getElementById("photo-url");
+    const photoFileEl = document.getElementById("photo-file");
+    const postMsgEl = document.getElementById("post-msg");
+    const feedEl = document.getElementById("feed");
+
+    let currentAuthorName = "নতুন সদস্য";
+    let unsubscribeFeed = null;
 
     function loadProfile(uid) {
       const saved = JSON.parse(localStorage.getItem("profile_" + uid) || "{}");
@@ -133,7 +124,62 @@
       profileBioView.textContent = bio;
       profileNameInput.value = saved.name || "";
       profileBioInput.value = saved.bio || "";
-      window.currentAuthorName = name;
+      currentAuthorName = name;
+    }
+
+    function fileToDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderFeed(docs) {
+      feedEl.innerHTML = "";
+      if (!docs.length) {
+        feedEl.innerHTML = `
+          <div class="post">
+            <h3>🌐 Social Platform</h3>
+            <p>আমাদের নতুন প্ল্যাটফর্মে আপনাকে স্বাগতম! ❤️</p>
+          </div>`;
+        return;
+      }
+      docs.forEach((doc) => {
+        const d = doc.data();
+        const post = document.createElement("div");
+        post.className = "post";
+
+        const h3 = document.createElement("h3");
+        h3.textContent = "👤 " + (d.authorName || "সদস্য");
+        post.appendChild(h3);
+
+        if (d.text) {
+          const p = document.createElement("p");
+          p.textContent = d.text;
+          post.appendChild(p);
+        }
+
+        if (d.imageUrl) {
+          const img = document.createElement("img");
+          img.src = d.imageUrl;
+          img.alt = "Post image";
+          post.appendChild(img);
+        }
+
+        feedEl.appendChild(post);
+      });
+    }
+
+    function startFeedListener() {
+      if (unsubscribeFeed) unsubscribeFeed();
+      const q = query(collection(db, "posts"), orderBy("createdAt", "desc"));
+      unsubscribeFeed = onSnapshot(q, (snap) => {
+        renderFeed(snap.docs);
+      }, (err) => {
+        feedEl.innerHTML = `<div class="post"><p>Feed লোড হয়নি: ${err.message}</p></div>`;
+      });
     }
 
     document.getElementById("signup-btn").addEventListener("click", async () => {
@@ -157,6 +203,7 @@
     });
 
     document.getElementById("logout-btn").addEventListener("click", async () => {
+      if (unsubscribeFeed) unsubscribeFeed();
       await signOut(auth);
     });
 
@@ -170,12 +217,51 @@
       profileMsg.textContent = "প্রোফাইল সেভ হয়েছে!";
     });
 
+    document.getElementById("publish-btn").addEventListener("click", async () => {
+      const user = auth.currentUser;
+      if (!user) return;
+      const text = messageEl.value.trim();
+      let imageUrl = photoUrlEl.value.trim();
+
+      if (photoFileEl.files && photoFileEl.files[0]) {
+        const file = photoFileEl.files[0];
+        if (file.size > 500 * 1024) {
+          postMsgEl.textContent = "ছবিটি একটু বড় (৫০০ KB-এর কম ছবি বা ছবির লিংক দিন)।";
+          return;
+        }
+        imageUrl = await fileToDataUrl(file);
+      }
+
+      if (!text && !imageUrl) {
+        postMsgEl.textContent = "কিছু লিখুন বা ছবি দিন।";
+        return;
+      }
+
+      postMsgEl.textContent = "পোস্ট সেভ হচ্ছে...";
+      try {
+        await addDoc(collection(db, "posts"), {
+          authorId: user.uid,
+          authorName: currentAuthorName,
+          text,
+          imageUrl,
+          createdAt: serverTimestamp()
+        });
+        messageEl.value = "";
+        photoUrlEl.value = "";
+        photoFileEl.value = "";
+        postMsgEl.textContent = "পোস্ট প্রকাশিত হয়েছে!";
+      } catch (e) {
+        postMsgEl.textContent = "ত্রুটি: " + e.message;
+      }
+    });
+
     onAuthStateChanged(auth, (user) => {
       if (user) {
         authCard.classList.add("hidden");
         appSection.classList.remove("hidden");
         userInfo.textContent = "লগইন আছেন: " + user.email;
         loadProfile(user.uid);
+        startFeedListener();
       } else {
         authCard.classList.remove("hidden");
         appSection.classList.add("hidden");
