@@ -1,61 +1,149 @@
-
 <!DOCTYPE html>
 <html lang="bn">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Social Platform</title>
-<style>
-body{margin:0;background:#f0f2f5;font-family:Arial;color:#222}
-header{background:#1877f2;color:white;padding:20px;text-align:center;font-size:25px;font-weight:bold}
-main{max-width:550px;margin:20px auto;padding:12px}
-.card,.post{background:white;padding:16px;border-radius:12px;margin-bottom:15px}
-textarea{width:100%;height:90px;box-sizing:border-box;padding:12px;border:1px solid #ccc;border-radius:8px}
-button{background:#1877f2;color:white;border:0;border-radius:7px;padding:11px;margin-top:10px}
-.post h3{color:#1877f2}
-.actions{display:flex;gap:10px;flex-wrap:wrap}
-.comment{background:#eee;padding:10px;margin-top:8px;border-radius:7px}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Social Platform</title>
+  <style>
+    body{margin:0;background:#f0f2f5;font-family:Arial;color:#222}
+    header{background:#1877f2;color:white;padding:16px;text-align:center;font-size:24px;font-weight:bold}
+    main{max-width:550px;margin:20px auto;padding:12px}
+    .card,.post{background:white;padding:16px;border-radius:12px;margin-bottom:15px}
+    input,textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccc;border-radius:8px;margin-top:8px}
+    textarea{height:90px}
+    button{background:#1877f2;color:white;border:0;border-radius:7px;padding:10px 14px;margin-top:10px;cursor:pointer}
+    .secondary{background:#65676b}
+    .row{display:flex;gap:10px;flex-wrap:wrap}
+    .post h3{color:#1877f2;margin:0 0 6px}
+    #msg{margin-top:10px;font-size:14px;color:#1877f2}
+    .hidden{display:none}
+  </style>
 </head>
 <body>
-<header>🌐 Social Platform</header>
-<main>
-<div class="card">
-<h3>আপনার মনের কথা লিখুন</h3>
-<textarea id="message" placeholder="আপনি কী ভাবছেন?"></textarea>
-<br>
-<button onclick="publish()">Publish Post</button>
-</div>
-<div id="feed">
-<div class="post">
-<h3>🌐 Social Platform</h3>
-<p>আমাদের নতুন প্ল্যাটফর্মে আপনাকে স্বাগতম! ❤️</p>
-<button onclick="like(this)">👍 Like 0</button>
-</div>
-</div>
-</main>
-<script>
-function publish(){
-let input=document.getElementById('message');
-let value=input.value.trim();
-if(!value)return alert('কিছু লিখুন');
-let post=document.createElement('div');
-post.className='post';
-let title=document.createElement('h3');
-title.textContent='🌐 Social Platform';
-let text=document.createElement('p');
-text.textContent=value;
-let btn=document.createElement('button');
-btn.textContent='👍 Like 0';
-btn.onclick=function(){like(this)};
-post.append(title,text,btn);
-document.getElementById('feed').prepend(post);
-input.value='';
-}
-function like(btn){
-let n=Number(btn.textContent.replace(/\D/g,''));
-btn.textContent='👍 Like '+(n+1);
-}
-</script>
+  <header>🌐 Social Platform</header>
+  <main>
+    <div id="auth-card" class="card">
+      <h3>Login বা Sign Up করুন</h3>
+      <input id="email" type="email" placeholder="আপনার ইমেইল লিখুন" />
+      <input id="password" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" />
+      <div class="row">
+        <button id="login-btn" type="button">Login</button>
+        <button id="signup-btn" type="button" class="secondary">Sign Up</button>
+      </div>
+      <p id="msg"></p>
+    </div>
+
+    <div id="app-section" class="hidden">
+      <div class="card">
+        <p id="user-info"></p>
+        <button id="logout-btn" type="button" class="secondary">Logout</button>
+      </div>
+
+      <div class="card">
+        <h3>আপনার মনের কথা লিখুন</h3>
+        <textarea id="message" placeholder="আপনি কী ভাবছেন?"></textarea>
+        <button onclick="publish()">Publish Post</button>
+      </div>
+
+      <div id="feed">
+        <div class="post">
+          <h3>🌐 Social Platform</h3>
+          <p>আমাদের নতুন প্ল্যাটফর্মে আপনাকে স্বাগতম! ❤️</p>
+          <button onclick="like(this)">👍 Like 0</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    function publish(){
+      let input=document.getElementById('message');
+      let value=input.value.trim();
+      if(!value)return alert('কিছু লিখুন');
+      let post=document.createElement('div');
+      post.className='post';
+      let title=document.createElement('h3');
+      title.textContent='🌐 Social Platform';
+      let text=document.createElement('p');
+      text.textContent=value;
+      let btn=document.createElement('button');
+      btn.textContent='👍 Like 0';
+      btn.onclick=function(){like(this)};
+      post.append(title,text,btn);
+      document.getElementById('feed').prepend(post);
+      input.value='';
+    }
+    function like(btn){
+      let n=Number(btn.textContent.replace(/\D/g,''));
+      btn.textContent='👍 Like '+(n+1);
+    }
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBNFaQg6EUL3MLroIrdcDiJ33NnXQ2t8rw",
+      authDomain: "social-platform-72f0e.firebaseapp.com",
+      projectId: "social-platform-72f0e",
+      storageBucket: "social-platform-72f0e.firebasestorage.app",
+      messagingSenderId: "1055057160515",
+      appId: "1:1055057160515:web:7de010b2259f3e2a6de7f6",
+      measurementId: "G-XFHCXF53LZ"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    window.firebaseAuth = auth;
+
+    const emailEl = document.getElementById("email");
+    const passEl = document.getElementById("password");
+    const msgEl = document.getElementById("msg");
+    const authCard = document.getElementById("auth-card");
+    const appSection = document.getElementById("app-section");
+    const userInfo = document.getElementById("user-info");
+
+    document.getElementById("signup-btn").addEventListener("click", async () => {
+      msgEl.textContent = "অ্যাকাউন্ট তৈরি হচ্ছে...";
+      try {
+        await createUserWithEmailAndPassword(auth, emailEl.value.trim(), passEl.value);
+        msgEl.textContent = "Sign Up সফল হয়েছে!";
+      } catch (e) {
+        msgEl.textContent = "ত্রুটি: " + e.message;
+      }
+    });
+
+    document.getElementById("login-btn").addEventListener("click", async () => {
+      msgEl.textContent = "লগইন হচ্ছে...";
+      try {
+        await signInWithEmailAndPassword(auth, emailEl.value.trim(), passEl.value);
+        msgEl.textContent = "Login সফল হয়েছে!";
+      } catch (e) {
+        msgEl.textContent = "ত্রুটি: " + e.message;
+      }
+    });
+
+    document.getElementById("logout-btn").addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        authCard.classList.add("hidden");
+        appSection.classList.remove("hidden");
+        userInfo.textContent = "লগইন আছেন: " + user.email;
+      } else {
+        authCard.classList.remove("hidden");
+        appSection.classList.add("hidden");
+      }
+    });
+  </script>
 </body>
 </html>
