@@ -13,6 +13,7 @@
     textarea{height:90px}
     button{background:#1877f2;color:white;border:0;border-radius:7px;padding:10px 14px;margin-top:10px;cursor:pointer}
     .secondary{background:#65676b}
+    .danger{background:#c92a2a}
     .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
     .post h3{color:#1877f2;margin:0 0 6px}
     .post img{width:100%;max-height:420px;object-fit:cover;border-radius:10px;margin-top:8px}
@@ -81,8 +82,11 @@
       getFirestore,
       collection,
       doc,
+      getDoc,
+      setDoc,
       addDoc,
       updateDoc,
+      deleteDoc,
       arrayUnion,
       query,
       orderBy,
@@ -124,15 +128,31 @@
     let currentAuthorName = "নতুন সদস্য";
     let unsubscribeFeed = null;
 
-    function loadProfile(uid) {
-      const saved = JSON.parse(localStorage.getItem("profile_" + uid) || "{}");
-      const name = saved.name || "নতুন সদস্য";
-      const bio = saved.bio || "Bio এখনো যুক্ত করা হয়নি।";
-      profileNameEl.textContent = "👤 " + name;
-      profileBioView.textContent = bio;
-      profileNameInput.value = saved.name || "";
-      profileBioInput.value = saved.bio || "";
-      currentAuthorName = name;
+    function applyProfileUI(name, bio) {
+      const safeName = name || "নতুন সদস্য";
+      const safeBio = bio || "Bio এখনো যুক্ত করা হয়নি।";
+      profileNameEl.textContent = "👤 " + safeName;
+      profileBioView.textContent = safeBio;
+      profileNameInput.value = name || "";
+      profileBioInput.value = bio || "";
+      currentAuthorName = safeName;
+    }
+
+    async function loadProfile(uid) {
+      const localSaved = JSON.parse(localStorage.getItem("profile_" + uid) || "{}");
+      applyProfileUI(localSaved.name, localSaved.bio);
+
+      try {
+        const snap = await getDoc(doc(db, "users", uid));
+        if (snap.exists()) {
+          const data = snap.data();
+          applyProfileUI(data.name, data.bio);
+          localStorage.setItem("profile_" + uid, JSON.stringify({
+            name: data.name || "",
+            bio: data.bio || ""
+          }));
+        }
+      } catch (_) {}
     }
 
     function fileToDataUrl(file) {
@@ -145,6 +165,7 @@
     }
 
     function renderFeed(docs) {
+      const currentUid = auth.currentUser ? auth.currentUser.uid : null;
       feedEl.innerHTML = "";
       if (!docs.length) {
         feedEl.innerHTML = `
@@ -160,6 +181,7 @@
         const postId = snapDoc.id;
         const likesCount = Number(d.likes || 0);
         const comments = Array.isArray(d.comments) ? d.comments : [];
+        const isOwner = currentUid && d.authorId === currentUid;
 
         const post = document.createElement("div");
         post.className = "post";
@@ -181,20 +203,46 @@
           post.appendChild(img);
         }
 
+        const actionRow = document.createElement("div");
+        actionRow.className = "row";
+
         const likeBtn = document.createElement("button");
         likeBtn.type = "button";
         likeBtn.textContent = "👍 Like " + likesCount;
         likeBtn.addEventListener("click", async () => {
           likeBtn.disabled = true;
           try {
-            await updateDoc(doc(db, "posts", postId), {
-              likes: likesCount + 1
-            });
+            await updateDoc(doc(db, "posts", postId), { likes: likesCount + 1 });
           } finally {
             likeBtn.disabled = false;
           }
         });
-        post.appendChild(likeBtn);
+        actionRow.appendChild(likeBtn);
+
+        if (isOwner) {
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "secondary";
+          editBtn.textContent = "Edit";
+          editBtn.addEventListener("click", async () => {
+            const updatedText = prompt("পোস্টের নতুন লেখা দিন:", d.text || "");
+            if (updatedText === null) return;
+            await updateDoc(doc(db, "posts", postId), { text: updatedText.trim() });
+          });
+          actionRow.appendChild(editBtn);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "danger";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", async () => {
+            if (!confirm("এই পোস্টটি মুছে ফেলবেন?")) return;
+            await deleteDoc(doc(db, "posts", postId));
+          });
+          actionRow.appendChild(delBtn);
+        }
+
+        post.appendChild(actionRow);
 
         const commentsBox = document.createElement("div");
         commentsBox.className = "comments-box";
@@ -227,10 +275,7 @@
           cBtn.disabled = true;
           try {
             await updateDoc(doc(db, "posts", postId), {
-              comments: arrayUnion({
-                author: currentAuthorName,
-                text: cText
-              })
+              comments: arrayUnion({ author: currentAuthorName, text: cText })
             });
             cInput.value = "";
           } finally {
@@ -275,73 +320,4 @@
       }
     });
 
-    document.getElementById("logout-btn").addEventListener("click", async () => {
-      if (unsubscribeFeed) unsubscribeFeed();
-      await signOut(auth);
-    });
-
-    document.getElementById("save-profile-btn").addEventListener("click", () => {
-      const user = auth.currentUser;
-      if (!user) return;
-      const name = profileNameInput.value.trim() || "নতুন সদস্য";
-      const bio = profileBioInput.value.trim() || "Bio এখনো যুক্ত করা হয়নি।";
-      localStorage.setItem("profile_" + user.uid, JSON.stringify({ name, bio }));
-      loadProfile(user.uid);
-      profileMsg.textContent = "প্রোফাইল সেভ হয়েছে!";
-    });
-
-    document.getElementById("publish-btn").addEventListener("click", async () => {
-      const user = auth.currentUser;
-      if (!user) return;
-      const text = messageEl.value.trim();
-      let imageUrl = photoUrlEl.value.trim();
-
-      if (photoFileEl.files && photoFileEl.files[0]) {
-        const file = photoFileEl.files[0];
-        if (file.size > 500 * 1024) {
-          postMsgEl.textContent = "ছবিটি একটু বড় (৫০০ KB-এর কম ছবি বা ছবির লিংক দিন)।";
-          return;
-        }
-        imageUrl = await fileToDataUrl(file);
-      }
-
-      if (!text && !imageUrl) {
-        postMsgEl.textContent = "কিছু লিখুন বা ছবি দিন।";
-        return;
-      }
-
-      postMsgEl.textContent = "পোস্ট সেভ হচ্ছে...";
-      try {
-        await addDoc(collection(db, "posts"), {
-          authorId: user.uid,
-          authorName: currentAuthorName,
-          text,
-          imageUrl,
-          likes: 0,
-          comments: [],
-          createdAt: serverTimestamp()
-        });
-        messageEl.value = "";
-        photoUrlEl.value = "";
-        photoFileEl.value = "";
-        postMsgEl.textContent = "পোস্ট প্রকাশিত হয়েছে!";
-      } catch (e) {
-        postMsgEl.textContent = "ত্রুটি: " + e.message;
-      }
-    });
-
-    onAuthStateChanged(auth, (user) => {
-      if (user) {
-        authCard.classList.add("hidden");
-        appSection.classList.remove("hidden");
-        userInfo.textContent = "লগইন আছেন: " + user.email;
-        loadProfile(user.uid);
-        startFeedListener();
-      } else {
-        authCard.classList.remove("hidden");
-        appSection.classList.add("hidden");
-      }
-    });
-  </script>
-</body>
-</html>
+    document.getElementById("logout-btn").addEventListener("
