@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reels - Social Platform</title>
+  <style>
+    body{margin:0;background:#111315;font-family:Arial;color:#f5f6f7}
+    header{background:#1877f2;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+    header a{color:#fff;text-decoration:none;background:rgba(255,255,255,.18);padding:7px 12px;border-radius:8px;font-size:14px}
+    main{max-width:480px;margin:18px auto;padding:12px}
+    .card,.reel{background:#1c1f24;padding:14px;border-radius:14px;margin-bottom:16px}
+    input,textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #343a40;background:#121417;color:#fff;border-radius:8px;margin-top:8px}
+    textarea{height:68px}
+    button{background:#1877f2;color:#fff;border:0;border-radius:8px;padding:10px 14px;margin-top:10px;cursor:pointer}
+    .danger{background:#c92a2a}
+    .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .muted{color:#adb5bd;font-size:13px;margin:6px 0 0}
+    .reel-frame{width:100%;aspect-ratio:9/16;border:0;border-radius:12px;background:#000;margin-top:10px}
+    video.reel-video{width:100%;max-height:620px;border-radius:12px;background:#000;margin-top:10px}
+    #msg{margin-top:8px;font-size:14px;color:#74c0fc}
+  </style>
+</head>
+<body>
+  <header>
+    <strong>🎬 Social Reels</strong>
+    <a href="./">← News Feed</a>
+  </header>
+
+  <main>
+    <div id="auth-notice" class="card">
+      <h3>লগইন প্রয়োজন</h3>
+      <p class="muted">রিলস পোস্ট করতে আগে মূল পেজে লগইন করুন।</p>
+      <a href="./"><button type="button">Login পেজে যান</button></a>
+    </div>
+
+    <div id="reel-composer" class="card" style="display:none;">
+      <h3>নতুন Reel যুক্ত করুন</h3>
+      <input id="reel-title" type="text" placeholder="রিল বা নাটকের শিরোনাম (যেমন: বৃষ্টির অভিমান)" />
+      <input id="reel-url" type="url" placeholder="YouTube Shorts লিংক বা সরাসরি .mp4 লিংক" />
+      <textarea id="reel-caption" placeholder="ছোট ক্যাপশন লিখুন..."></textarea>
+      <button id="add-reel-btn" type="button">Publish Reel</button>
+      <p id="msg"></p>
+    </div>
+
+    <div id="reels-feed"></div>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc, deleteDoc, doc,
+      query, orderBy, onSnapshot, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBNFaQg6EUL3MLroIrdcDiJ33NnXQ2t8rw",
+      authDomain: "social-platform-72f0e.firebaseapp.com",
+      projectId: "social-platform-72f0e",
+      storageBucket: "social-platform-72f0e.firebasestorage.app",
+      messagingSenderId: "1055057160515",
+      appId: "1:1055057160515:web:7de010b2259f3e2a6de7f6",
+      measurementId: "G-XFHCXF53LZ"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const authNotice = document.getElementById("auth-notice");
+    const composer = document.getElementById("reel-composer");
+    const feedEl = document.getElementById("reels-feed");
+    const msgEl = document.getElementById("msg");
+
+    function toEmbedUrl(url) {
+      try {
+        const u = new URL(url);
+        if (u.hostname.includes("youtu.be")) {
+          const id = u.pathname.replace("/", "");
+          return id ? `https://www.youtube.com/embed/${id}` : null;
+        }
+        if (u.hostname.includes("youtube.com")) {
+          if (u.pathname.startsWith("/shorts/")) {
+            const id = u.pathname.split("/shorts/")[1]?.split("/")[0];
+            return id ? `https://www.youtube.com/embed/${id}` : null;
+          }
+          const id = u.searchParams.get("v");
+          return id ? `https://www.youtube.com/embed/${id}` : null;
+        }
+        return null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function renderReels(docs) {
+      const uid = auth.currentUser ? auth.currentUser.uid : null;
+      feedEl.innerHTML = "";
+      docs.forEach((snap) => {
+        const d = snap.data();
+        const card = document.createElement("div");
+        card.className = "reel";
+
+        const h3 = document.createElement("h3");
+        h3.style.margin = "0 0 4px";
+        h3.textContent = d.title || "Untitled Reel";
+        card.appendChild(h3);
+
+        if (d.caption) {
+          const p = document.createElement("p");
+          p.className = "muted";
+          p.textContent = d.caption;
+          card.appendChild(p);
+        }
+
+        const embed = toEmbedUrl(d.videoUrl || "");
+        if (embed) {
+          const iframe = document.createElement("iframe");
+          iframe.className = "reel-frame";
+          iframe.src = embed;
+          iframe.allow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture";
+          iframe.allowFullscreen = true;
+          card.appendChild(iframe);
+        } else if (d.videoUrl) {
+          const video = document.createElement("video");
+          video.className = "reel-video";
+          video.src = d.videoUrl;
+          video.controls = true;
+          video.playsInline = true;
+          card.appendChild(video);
+        }
+
+        if (uid && d.authorId === uid) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "danger";
+          delBtn.textContent = "Delete";
+          delBtn.addEventListener("click", async () => {
+            if (!confirm("এই Reel মুছে ফেলবেন?")) return;
+            await deleteDoc(doc(db, "reels", snap.id));
+          });
+          card.appendChild(delBtn);
+        }
+
+        feedEl.appendChild(card);
+      });
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        authNotice.style.display = "none";
+        composer.style.display = "block";
+      } else {
+        authNotice.style.display = "block";
+        composer.style.display = "none";
+      }
+    });
+
+    const q = query(collection(db, "reels"), orderBy("createdAt", "desc"));
+    onSnapshot(q, (snap) => renderReels(snap.docs));
+
+    document.getElementById("add-reel-btn").addEventListener("click", async () => {
+      const user = auth.currentUser;
+      if (!user) return;
+      const title = document.getElementById("reel-title").value.trim();
+      const videoUrl = document.getElementById("reel-url").value.trim();
+      const caption = document.getElementById("reel-caption").value.trim();
+
+      if (!videoUrl) {
+        msgEl.textContent = "YouTube Shorts বা ভিডিও লিংক দিন।";
+        return;
+      }
+
+      msgEl.textContent = "সেভ হচ্ছে...";
+      try {
+        await addDoc(collection(db, "reels"), {
+          authorId: user.uid,
+          title,
+          videoUrl,
+          caption,
+          createdAt: serverTimestamp()
+        });
+        document.getElementById("reel-title").value = "";
+        document.getElementById("reel-url").value = "";
+        document.getElementById("reel-caption").value = "";
+        msgEl.textContent = "Reel যুক্ত হয়েছে!";
+      } catch (e) {
+        msgEl.textContent = "ত্রুটি: " + e.message;
+      }
+    });
+  </script>
+</body>
+</html>
