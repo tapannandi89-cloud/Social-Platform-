@@ -17,6 +17,11 @@
     .post h3{color:#1877f2;margin:0 0 6px}
     .post img{width:100%;max-height:420px;object-fit:cover;border-radius:10px;margin-top:8px}
     .muted{color:#65676b;font-size:14px;margin:6px 0 0}
+    .comments-box{margin-top:12px;padding-top:10px;border-top:1px solid #e4e6eb}
+    .comment-item{background:#f0f2f5;padding:8px 10px;border-radius:8px;margin-top:6px;font-size:14px}
+    .comment-form{display:flex;gap:8px;margin-top:8px}
+    .comment-form input{margin-top:0;flex:1}
+    .comment-form button{margin-top:0;white-space:nowrap}
     #msg,#profile-msg,#post-msg{margin-top:8px;font-size:14px;color:#1877f2}
     .hidden{display:none}
   </style>
@@ -75,7 +80,10 @@
     import {
       getFirestore,
       collection,
+      doc,
       addDoc,
+      updateDoc,
+      arrayUnion,
       query,
       orderBy,
       onSnapshot,
@@ -146,8 +154,13 @@
           </div>`;
         return;
       }
-      docs.forEach((doc) => {
-        const d = doc.data();
+
+      docs.forEach((snapDoc) => {
+        const d = snapDoc.data();
+        const postId = snapDoc.id;
+        const likesCount = Number(d.likes || 0);
+        const comments = Array.isArray(d.comments) ? d.comments : [];
+
         const post = document.createElement("div");
         post.className = "post";
 
@@ -168,6 +181,66 @@
           post.appendChild(img);
         }
 
+        const likeBtn = document.createElement("button");
+        likeBtn.type = "button";
+        likeBtn.textContent = "👍 Like " + likesCount;
+        likeBtn.addEventListener("click", async () => {
+          likeBtn.disabled = true;
+          try {
+            await updateDoc(doc(db, "posts", postId), {
+              likes: likesCount + 1
+            });
+          } finally {
+            likeBtn.disabled = false;
+          }
+        });
+        post.appendChild(likeBtn);
+
+        const commentsBox = document.createElement("div");
+        commentsBox.className = "comments-box";
+
+        const commentHeading = document.createElement("div");
+        commentHeading.className = "muted";
+        commentHeading.textContent = `Comments (${comments.length})`;
+        commentsBox.appendChild(commentHeading);
+
+        comments.forEach((c) => {
+          const item = document.createElement("div");
+          item.className = "comment-item";
+          item.textContent = `${c.author || "সদস্য"}: ${c.text || ""}`;
+          commentsBox.appendChild(item);
+        });
+
+        const form = document.createElement("div");
+        form.className = "comment-form";
+
+        const cInput = document.createElement("input");
+        cInput.type = "text";
+        cInput.placeholder = "একটি কমেন্ট লিখুন...";
+
+        const cBtn = document.createElement("button");
+        cBtn.type = "button";
+        cBtn.textContent = "Comment";
+        cBtn.addEventListener("click", async () => {
+          const cText = cInput.value.trim();
+          if (!cText) return;
+          cBtn.disabled = true;
+          try {
+            await updateDoc(doc(db, "posts", postId), {
+              comments: arrayUnion({
+                author: currentAuthorName,
+                text: cText
+              })
+            });
+            cInput.value = "";
+          } finally {
+            cBtn.disabled = false;
+          }
+        });
+
+        form.append(cInput, cBtn);
+        commentsBox.appendChild(form);
+        post.appendChild(commentsBox);
         feedEl.appendChild(post);
       });
     }
@@ -244,6 +317,8 @@
           authorName: currentAuthorName,
           text,
           imageUrl,
+          likes: 0,
+          comments: [],
           createdAt: serverTimestamp()
         });
         messageEl.value = "";
