@@ -15,7 +15,8 @@
     .secondary{background:#65676b}
     .row{display:flex;gap:10px;flex-wrap:wrap}
     .post h3{color:#1877f2;margin:0 0 6px}
-    #msg{margin-top:10px;font-size:14px;color:#1877f2}
+    .muted{color:#65676b;font-size:14px;margin:6px 0 0}
+    #msg,#profile-msg{margin-top:8px;font-size:14px;color:#1877f2}
     .hidden{display:none}
   </style>
 </head>
@@ -35,8 +36,16 @@
 
     <div id="app-section" class="hidden">
       <div class="card">
-        <p id="user-info"></p>
-        <button id="logout-btn" type="button" class="secondary">Logout</button>
+        <h3 id="profile-name">👤 নতুন সদস্য</h3>
+        <p id="user-info" class="muted"></p>
+        <p id="profile-bio-view" class="muted">Bio এখনো যুক্ত করা হয়নি।</p>
+        <input id="profile-name-input" type="text" placeholder="আপনার নাম লিখুন" />
+        <textarea id="profile-bio-input" placeholder="নিজের সম্পর্কে ছোট্ট Bio লিখুন"></textarea>
+        <div class="row">
+          <button id="save-profile-btn" type="button">Save Profile</button>
+          <button id="logout-btn" type="button" class="secondary">Logout</button>
+        </div>
+        <p id="profile-msg"></p>
       </div>
 
       <div class="card">
@@ -56,6 +65,7 @@
   </main>
 
   <script>
+    window.currentAuthorName = "Social Platform";
     function publish(){
       let input=document.getElementById('message');
       let value=input.value.trim();
@@ -63,7 +73,7 @@
       let post=document.createElement('div');
       post.className='post';
       let title=document.createElement('h3');
-      title.textContent='🌐 Social Platform';
+      title.textContent='👤 ' + window.currentAuthorName;
       let text=document.createElement('p');
       text.textContent=value;
       let btn=document.createElement('button');
@@ -109,6 +119,22 @@
     const authCard = document.getElementById("auth-card");
     const appSection = document.getElementById("app-section");
     const userInfo = document.getElementById("user-info");
+    const profileNameEl = document.getElementById("profile-name");
+    const profileBioView = document.getElementById("profile-bio-view");
+    const profileNameInput = document.getElementById("profile-name-input");
+    const profileBioInput = document.getElementById("profile-bio-input");
+    const profileMsg = document.getElementById("profile-msg");
+
+    function loadProfile(uid) {
+      const saved = JSON.parse(localStorage.getItem("profile_" + uid) || "{}");
+      const name = saved.name || "নতুন সদস্য";
+      const bio = saved.bio || "Bio এখনো যুক্ত করা হয়নি।";
+      profileNameEl.textContent = "👤 " + name;
+      profileBioView.textContent = bio;
+      profileNameInput.value = saved.name || "";
+      profileBioInput.value = saved.bio || "";
+      window.currentAuthorName = name;
+    }
 
     document.getElementById("signup-btn").addEventListener("click", async () => {
       msgEl.textContent = "অ্যাকাউন্ট তৈরি হচ্ছে...";
@@ -134,11 +160,22 @@
       await signOut(auth);
     });
 
+    document.getElementById("save-profile-btn").addEventListener("click", () => {
+      const user = auth.currentUser;
+      if (!user) return;
+      const name = profileNameInput.value.trim() || "নতুন সদস্য";
+      const bio = profileBioInput.value.trim() || "Bio এখনো যুক্ত করা হয়নি।";
+      localStorage.setItem("profile_" + user.uid, JSON.stringify({ name, bio }));
+      loadProfile(user.uid);
+      profileMsg.textContent = "প্রোফাইল সেভ হয়েছে!";
+    });
+
     onAuthStateChanged(auth, (user) => {
       if (user) {
         authCard.classList.add("hidden");
         appSection.classList.remove("hidden");
         userInfo.textContent = "লগইন আছেন: " + user.email;
+        loadProfile(user.uid);
       } else {
         authCard.classList.remove("hidden");
         appSection.classList.add("hidden");
